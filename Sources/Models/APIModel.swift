@@ -9,19 +9,13 @@
 import Foundation
 
 /// Model representing a selection of results from the iTunes Lookup API.
-struct APIModel: Decodable {
-    /// Codable Coding Keys for the Top-Level iTunes Lookup API JSON response.
-    private enum CodingKeys: String, CodingKey {
-        /// The results JSON key.
-        case results
-    }
-
+struct APIModel: Decodable, Sendable {
     /// The array of results objects from the iTunes Lookup API.
     let results: [Results]
 
     /// The Results object from the iTunes Lookup API.
-    struct Results: Decodable {
-        ///  Codable Coding Keys for the Results array in the iTunes Lookup API JSON response.
+    struct Results: Decodable, Sendable {
+        /// Codable Coding Keys for the Results array in the iTunes Lookup API JSON response.
         private enum CodingKeys: String, CodingKey {
             /// The appID JSON key.
             case appID = "trackId"
@@ -44,7 +38,7 @@ struct APIModel: Decodable {
         /// The minimum version of iOS that the current version of the app requires.
         let minimumOSVersion: String
 
-        /// The releases notes from the latest version of the app.
+        /// The release notes from the latest version of the app.
         let releaseNotes: String?
 
         /// The latest version of the app.

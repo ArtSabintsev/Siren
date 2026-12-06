@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
@@ -6,8 +6,19 @@ let package = Package(
     platforms: [.iOS(.v17), .tvOS(.v17)],
     products: [.library(name: "Siren", targets: ["Siren"])],
     targets: [
-        .target(name: "Siren", path: "Sources", resources: [.copy("Siren.bundle"), .copy("PrivacyInfo.xcprivacy")]),
-        .testTarget(name: "SirenTests", dependencies: ["Siren"], path: "Tests/SirenTests")
+        .target(
+            name: "Siren",
+            path: "Sources",
+            resources: [
+                .copy("Siren.bundle"),
+                .copy("PrivacyInfo.xcprivacy")
+            ]
+        ),
+        .testTarget(
+            name: "SirenTests",
+            dependencies: ["Siren"],
+            path: "Tests/SirenTests"
+        )
     ],
-    swiftLanguageVersions: [.v5]
+    swiftLanguageModes: [.v6]
 )

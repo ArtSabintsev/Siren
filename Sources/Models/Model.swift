@@ -10,7 +10,7 @@ import Foundation
 
 /// The validated and unwrapped `APIModel`.
 /// This model is presented to the end user in Siren's completion handler.
-public struct Model {
+public struct Model: Sendable {
     /// The app's App ID.
     public let appID: Int
 
@@ -20,7 +20,7 @@ public struct Model {
     /// The minimum version of iOS that the current version of the app requires.
     public let minimumOSVersion: String
 
-    /// The releases notes from the latest version of the app.
+    /// The release notes from the latest version of the app.
     public let releaseNotes: String?
 
     /// The latest version of the app.
@@ -32,7 +32,7 @@ public struct Model {
     ///   - appID: The app's App ID.
     ///   - currentVersionReleaseDate: The release date for the latest version of the app.
     ///   - minimumOSVersion: The minimum version of iOS that the current version of the app requires.
-    ///   - releaseNotes: The releases notes from the latest version of the app.
+    ///   - releaseNotes: The release notes from the latest version of the app.
     ///   - version: The latest version of the app.
     init(appID: Int,
          currentVersionReleaseDate: String,

@@ -66,12 +66,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build Example
+      - name: Build Example and Tests
         run: >
-          xcodebuild build
+          xcodebuild build-for-testing
           -project Example/Example.xcodeproj
           -scheme Example
           -destination 'generic/platform=iOS'
           CODE_SIGNING_ALLOWED=NO
         env:
           NSUnbufferedIO: YES
+
+  lint:
+    name: SwiftLint
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run SwiftLint
+        run: |
+          if ! command -v swiftlint >/dev/null 2>&1; then
+            brew install swiftlint
+          fi
+          swiftlint lint --strict --config .swiftlint.yml

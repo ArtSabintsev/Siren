@@ -28,7 +28,12 @@ extension UserDefaults {
             return standard.string(forKey: SirenKeys.storedSkippedVersion.rawValue)
                 ?? standard.string(forKey: SirenKeys.legacySkippedVersion.rawValue)
         } set {
-            standard.set(newValue, forKey: SirenKeys.storedSkippedVersion.rawValue)
+            if let newValue {
+                standard.set(newValue, forKey: SirenKeys.storedSkippedVersion.rawValue)
+            } else {
+                standard.removeObject(forKey: SirenKeys.storedSkippedVersion.rawValue)
+            }
+            standard.removeObject(forKey: SirenKeys.legacySkippedVersion.rawValue)
         }
     }
 
@@ -38,7 +43,12 @@ extension UserDefaults {
             return (standard.object(forKey: SirenKeys.storedVersionCheckDate.rawValue) as? Date)
                 ?? (standard.object(forKey: SirenKeys.legacyVersionCheckDate.rawValue) as? Date)
         } set {
-            standard.set(newValue, forKey: SirenKeys.storedVersionCheckDate.rawValue)
+            if let newValue {
+                standard.set(newValue, forKey: SirenKeys.storedVersionCheckDate.rawValue)
+            } else {
+                standard.removeObject(forKey: SirenKeys.storedVersionCheckDate.rawValue)
+            }
+            standard.removeObject(forKey: SirenKeys.legacyVersionCheckDate.rawValue)
         }
     }
 }

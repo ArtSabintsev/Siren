@@ -11,7 +11,7 @@ import Foundation
 // `Bundle` Extension for Siren.
 extension Bundle {
     /// Constants used in the `Bundle` extension.
-    struct Constants {
+    private enum Constants {
         /// Constant for the `.bundle` file extension.
         static let bundleExtension = "bundle"
         /// Constant for `CFBundleDisplayName`.
@@ -29,47 +29,47 @@ extension Bundle {
     /// Fetches the current version of the app.
     ///
     /// - Returns: The current installed version of the app.
-    final class func version() -> String? {
+    static func version() -> String? {
         return Bundle.main.object(forInfoDictionaryKey: Constants.shortVersionString) as? String
     }
 
     /// Returns the localized string for a given default string.
     ///
     /// By default, the English language localization is used.
-    /// If the device's localization is set to another locale, that local's language is used if it's supported by Siren.
-    /// If `forcedLanguage` is set to `true`, the chosen language is shown for all devices, irrespective of their device's localization.
-    ///
+    /// If the device's localization is set to another locale, that locale's language is used if it's supported by Siren.
+    /// If `forcedLanguage` is set, the chosen language is shown for all devices, irrespective of their device's localization.
     ///
     /// - Parameters:
     ///   - key: The default string used to search the localization table for a specific translation.
-    ///   - forcedLanguage: Returns
+    ///   - forcedLanguage: Optional language override that forces Siren to use a specific localization.
     /// - Returns: The localized string for a given key.
-    final class func localizedString(forKey key: String, andForceLocalization forcedLanguage: Localization.Language?) -> String {
-        guard var path = sirenBundlePath() else {
+    static func localizedString(forKey key: String, andForceLocalization forcedLanguage: Localization.Language?) -> String {
+        guard let bundlePath = sirenBundlePath(),
+              let sirenBundle = Bundle(path: bundlePath) else {
             return key
         }
 
-        if let deviceLanguage = deviceLanguage(),
-            let devicePath = sirenForcedBundlePath(forceLanguageLocalization: deviceLanguage) {
-            path = devicePath
+        if let forcedLanguage,
+           let forcedPath = sirenBundle.path(forResource: forcedLanguage.rawValue, ofType: Constants.projectExtension) {
+            return Bundle(path: forcedPath)?.localizedString(forKey: key, value: key, table: Constants.table) ?? key
         }
 
-        if let forcedLanguage = forcedLanguage,
-            let forcedPath = sirenForcedBundlePath(forceLanguageLocalization: forcedLanguage) {
-            path = forcedPath
+        if let appLanguage = appPreferredLocalization(in: sirenBundle),
+           let appPath = sirenBundle.path(forResource: appLanguage, ofType: Constants.projectExtension) {
+            return Bundle(path: appPath)?.localizedString(forKey: key, value: key, table: Constants.table) ?? key
         }
 
-        return Bundle(path: path)?.localizedString(forKey: key, value: key, table: Constants.table) ?? key
+        return sirenBundle.localizedString(forKey: key, value: key, table: Constants.table)
     }
 
     /// The appropriate name for the app to be displayed in the update alert.
     ///
-    /// Siren checks `CFBundleDisplayName` first. It then falls back to
+    /// Siren checks `CFBundleDisplayName` first. It then falls back
     /// to `kCFBundleNameKey` and ultimately to an empty string
     /// if the aforementioned values are nil.
     ///
     /// - Returns: The name of the app.
-    final class func bestMatchingAppName() -> String {
+    static func bestMatchingAppName() -> String {
         let bundleDisplayName = Bundle.main.object(forInfoDictionaryKey: Constants.displayName) as? String
         let bundleName = Bundle.main.object(forInfoDictionaryKey: kCFBundleNameKey as String) as? String
 
@@ -81,7 +81,7 @@ private extension Bundle {
     /// The path to Siren's localization `Bundle`.
     ///
     /// - Returns: The bundle's path or `nil`.
-    final class func sirenBundlePath() -> String? {
+    static func sirenBundlePath() -> String? {
         #if SWIFT_PACKAGE
         return Bundle.module.path(forResource: "\(Siren.self)", ofType: Constants.bundleExtension)
         #else
@@ -89,27 +89,22 @@ private extension Bundle {
         #endif
     }
 
-    /// The path for a particular language localizationin Siren's localization `Bundle`.
+    /// Matches the host app's preferred localization against Siren's bundled localizations
+    /// (including region-qualified codes such as `pt-BR`, `es-MX`, or `nb`).
     ///
-    /// - Parameter forceLanguageLocalization: The language localization that should be searched for in Siren's localization `bundle`.
-    /// - Returns: The path to the forced language localization.
-    final class func sirenForcedBundlePath(forceLanguageLocalization: Localization.Language) -> String? {
-        guard let path = sirenBundlePath() else { return nil }
-        let name = forceLanguageLocalization.rawValue
-
-        return Bundle(path: path)?.path(forResource: name, ofType: Constants.projectExtension)
-    }
-
-    /// The user's preferred language based on their device's localization.
-    ///
-    /// - Returns: The user's preferred language.
-    final class func deviceLanguage() -> Localization.Language? {
+    /// - Parameter sirenBundle: Siren's resource bundle.
+    /// - Returns: The matching `.lproj` identifier inside `sirenBundle`, or `nil` to fall back to bundle resolution.
+    static func appPreferredLocalization(in sirenBundle: Bundle) -> String? {
         guard let preferredLocalization = Bundle.main.preferredLocalizations.first,
-            preferredLocalization != Constants.englishLocalization,
-            let preferredLanguage = Localization.Language(rawValue: preferredLocalization) else {
-                return nil
+              preferredLocalization != Constants.englishLocalization else {
+            return nil
         }
 
-        return preferredLanguage
+        let matched = Bundle.preferredLocalizations(
+            from: sirenBundle.localizations,
+            forPreferences: [preferredLocalization]
+        ).first
+
+        return matched == Constants.englishLocalization ? nil : matched
     }
 }

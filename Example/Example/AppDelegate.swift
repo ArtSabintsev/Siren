@@ -13,12 +13,12 @@ import UIKit
 class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         window?.makeKeyAndVisible()
 
-        /// - Warning:
-        /// Siren should ONLY be placed in UIApplication.didFinishLaunchingWithOptions and only after the `window?.makeKeyAndVisible()` call.
-        /// Siren initializes a listener on `didBecomeActiveNotification` to perform version checks.
+        // Siren can be invoked from `AppDelegate`, `SceneDelegate`, or later once the app is active.
+        // In `.onForeground` mode, Siren listens for `UIApplication.didBecomeActiveNotification`
+        // and runs immediately if the app is already active.
 
 //        defaultExample()
 //        defaultExampleUsingCompletionHandler()

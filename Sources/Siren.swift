@@ -9,9 +9,10 @@
 import UIKit
 
 /// The Siren Class.
+@MainActor
 public final class Siren: NSObject {
     /// Return results or errors obtained from performing a version check with Siren.
-    public typealias ResultsHandler = (Result<UpdateResults, KnownError>) -> Void
+    public typealias ResultsHandler = @MainActor @Sendable (Result<UpdateResults, KnownError>) -> Void
 
     /// The Siren singleton. The main point of entry to the Siren library.
     public static let shared = Siren()
@@ -30,7 +31,7 @@ public final class Siren: NSObject {
     /// The manager that controls the type of alert that should be displayed
     /// and how often an alert should be displayed depending on the type
     /// of update that is available relative to the installed version of the app
-    /// (e.g., different rules for major, minor, patch and revision updated can be used).
+    /// (e.g., different rules for major, minor, patch and revision updates can be used).
     ///
     /// Defaults to performing a version check once a day with an alert that allows
     /// the user to skip updating the app until the next time the app becomes active or
@@ -41,35 +42,40 @@ public final class Siren: NSObject {
     lazy var currentInstalledVersion: String? = Bundle.version()
 
     /// The retained `NotificationCenter` observer that listens for `UIApplication.didBecomeActiveNotification` notifications.
-    var applicationDidBecomeActiveObserver: NSObjectProtocol?
+    nonisolated(unsafe) var applicationDidBecomeActiveObserver: NSObjectProtocol?
 
     /// The retained `NotificationCenter` observer that listens for `UIApplication.willResignActiveNotification` notifications.
-    var applicationWillResignActiveObserver: NSObjectProtocol?
+    nonisolated(unsafe) var applicationWillResignActiveObserver: NSObjectProtocol?
 
     /// The retained `NotificationCenter` observer that listens for `UIApplication.didEnterBackgroundNotification` notifications.
-    var applicationDidEnterBackgroundObserver: NSObjectProtocol?
+    nonisolated(unsafe) var applicationDidEnterBackgroundObserver: NSObjectProtocol?
 
-    /// Prevents the update dialog from not displaying when the user swipes down
-    /// on a notification center notification to the bottom of screen when calling
-    /// the Siren.shared.wail notification using the `.onForeground` performCheck option.
-     private var appDidBecomeActiveWorkItem: DispatchWorkItem?
-    
+    /// Tracks the currently scheduled or in-flight version check task so overlapping
+    /// foreground/on-demand checks and resign-active transitions cancel prior work cleanly.
+    private nonisolated(unsafe) var versionCheckTask: Task<Void, Never>?
+
     /// The minimal amount of time needed before calling the update notification
     /// after entering the app from a notification.
-    /// Refer to comment in `appDidBecomeActiveWorkItem` for more information.
-    private let appDidBecomeActiveWorkItemTimeDelay = 0.02
-    
+    private let foregroundCheckDelay: Duration = .milliseconds(20)
+
     /// The App Store's unique identifier for an app.
     private var appID: Int?
-    
+
     /// The completion handler used to return the results or errors returned by Siren.
     private var resultsHandler: ResultsHandler?
-    
-    /// The deinitialization method that clears out all observers,
+
+    /// The deinitialization method that clears out all observers and pending tasks.
     deinit {
-        presentationManager.cleanUp()
-        removeForegroundObservers()
-        removeBackgroundObservers()
+        versionCheckTask?.cancel()
+        if let observer = applicationDidBecomeActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = applicationWillResignActiveObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = applicationDidEnterBackgroundObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 }
 
@@ -78,9 +84,9 @@ public final class Siren: NSObject {
 public extension Siren {
     /// This method executes the Siren version checking and alert presentation flow.
     ///
-    /// Must be called on the main thread. Calls from a background queue are
-    /// bounced to the main queue. In `.onForeground` mode a check also runs
-    /// immediately if the app is already active, so late `wail()` calls
+    /// Must be called on the main actor. Calls from a background thread (e.g., from
+    /// Swift 5 callers) are bounced to the main actor. In `.onForeground` mode a check
+    /// also runs immediately if the app is already active, so late `wail()` calls
     /// (post-onboarding, feature flags, SwiftUI) are not deferred until the
     /// next background/foreground cycle.
     ///
@@ -90,7 +96,7 @@ public extension Siren {
     func wail(performCheck: PerformCheck = .onForeground,
               completion handler: ResultsHandler? = nil) {
         if !Thread.isMainThread {
-            DispatchQueue.main.async { [weak self] in
+            Task { @MainActor [weak self] in
                 self?.wail(performCheck: performCheck, completion: handler)
             }
             return
@@ -117,26 +123,33 @@ public extension Siren {
         addBackgroundObservers()
     }
 
-    /// Launches the AppStore in two situations when the user clicked the `Update` button in the UIAlertController modal.
+    /// Launches the App Store when the user taps the `Update` button in the `UIAlertController` modal.
     ///
     /// This function is marked `public` as a convenience for those developers who decide to build a custom alert modal
     /// instead of using Siren's prebuilt update alert.
     func launchAppStore() {
+        if !Thread.isMainThread {
+            Task { @MainActor [weak self] in
+                self?.launchAppStore()
+            }
+            return
+        }
+
         guard let appID = appID,
-            let url = URL(string: "https://apps.apple.com/app/id\(appID)") else {
-                resultsHandler?(.failure(.malformedURL))
-                return
+              let url = URL(string: "https://apps.apple.com/app/id\(appID)") else {
+            resultsHandler?(.failure(.malformedURL))
+            return
         }
 
         // tvOS cannot open HTTPS App Store product URLs (no browser, no
-        // matching product deep-link). Leave the caller to present their own
-        // instructions; re-presentation of a `.force` alert still applies.
+        // matching product deep-link). Tapping "Update" dismisses the alert
+        // so the caller's `resultsHandler` can display custom instructions;
+        // a `.force` alert will re-present on the next foreground transition.
         #if os(tvOS)
+        _ = url
         return
         #else
-        DispatchQueue.main.async {
-            UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        }
+        UIApplication.shared.open(url, options: [:], completionHandler: nil)
         #endif
     }
 }
@@ -144,10 +157,25 @@ public extension Siren {
 // MARK: - Version Check and Alert Presentation Flow
 
 private extension Siren {
-    /// Initiates the version checking flow.
+    /// Initiates the version checking flow, cancelling any prior pending or in-flight check.
     func startVersionCheckFlow() {
-        Task {
-            await performVersionCheck()
+        versionCheckTask?.cancel()
+        versionCheckTask = Task { [weak self] in
+            await self?.performVersionCheck()
+        }
+    }
+
+    /// Schedules a delayed foreground version check, cancelling any pending or in-flight check first.
+    func scheduleForegroundVersionCheck() {
+        let delay = foregroundCheckDelay
+        versionCheckTask?.cancel()
+        versionCheckTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+            } catch {
+                return
+            }
+            await self?.performVersionCheck()
         }
     }
 
@@ -155,14 +183,14 @@ private extension Siren {
     func performVersionCheck() async {
         do {
             let apiModel = try await apiManager.performVersionCheckRequest()
-            DispatchQueue.main.async {
-                self.validate(apiModel: apiModel)
-            }
+            guard !Task.isCancelled else { return }
+            validate(apiModel: apiModel)
+        } catch is CancellationError {
+            return
         } catch {
+            guard !Task.isCancelled else { return }
             let knownError = error as? KnownError ?? .appStoreDataRetrievalFailure(underlyingError: error)
-            DispatchQueue.main.async {
-                self.resultsHandler?(.failure(knownError))
-            }
+            resultsHandler?(.failure(knownError))
         }
     }
 
@@ -172,25 +200,21 @@ private extension Siren {
     ///
     /// - Parameter apiModel: The iTunes Lookup Model.
     func validate(apiModel: APIModel) {
-        // Check if the latest version is compatible with current device's version of iOS.
+        // Check if the latest version is compatible with current device's OS version.
         guard DataParser.isUpdateCompatibleWithDeviceOS(for: apiModel) else {
             resultsHandler?(.failure(.appStoreOSVersionUnsupported))
             return
         }
 
-        // Check and store the App ID .
-        guard let results = apiModel.results.first,
-            let appID = apiModel.results.first?.appID else {
-            resultsHandler?(.failure(.appStoreAppIDFailure))
+        guard let results = apiModel.results.first else {
+            resultsHandler?(.failure(.appStoreDataRetrievalEmptyResults))
             return
         }
+
+        let appID = results.appID
         self.appID = appID
 
-        // Check and store the current App Store version.
-        guard let currentAppStoreVersion = apiModel.results.first?.version else {
-            resultsHandler?(.failure(.appStoreVersionArrayFailure))
-            return
-        }
+        let currentAppStoreVersion = results.version
 
         // Check if the App Store version is newer than the currently installed version.
         guard DataParser.isAppStoreVersionNewer(installedVersion: currentInstalledVersion,
@@ -200,10 +224,10 @@ private extension Siren {
         }
 
         // Check the release date of the current version.
-        guard let currentVersionReleaseDate = apiModel.results.first?.currentVersionReleaseDate,
-            let daysSinceRelease = Date.days(since: currentVersionReleaseDate) else {
-                resultsHandler?(.failure(.currentVersionReleaseDate))
-                return
+        let currentVersionReleaseDate = results.currentVersionReleaseDate
+        guard let daysSinceRelease = Date.days(since: currentVersionReleaseDate) else {
+            resultsHandler?(.failure(.currentVersionReleaseDate))
+            return
         }
 
         // Check if application has been released for the amount of days defined by the app consuming Siren.
@@ -217,7 +241,7 @@ private extension Siren {
                           currentVersionReleaseDate: currentVersionReleaseDate,
                           minimumOSVersion: results.minimumOSVersion,
                           releaseNotes: results.releaseNotes,
-                          version: results.version)
+                          version: currentAppStoreVersion)
 
         determineIfAlertPresentationRulesAreSatisfied(forCurrentAppStoreVersion: currentAppStoreVersion, andModel: model)
     }
@@ -245,7 +269,7 @@ private extension Siren {
                rules.alertType != .force {
                 resultsHandler?(.failure(.skipVersionUpdate(installedVersion: currentInstalledVersion,
                                                             appStoreVersion: currentAppStoreVersion)))
-                    return
+                return
             }
 
             // `.force` must re-present even inside the frequency window.
@@ -286,13 +310,13 @@ private extension Siren {
                       model: Model,
                       andUpdateType updateType: RulesManager.UpdateType) {
         presentationManager.presentAlert(withRules: rules, forCurrentAppStoreVersion: currentAppStoreVersion) { [weak self] alertAction, currentAppStoreVersion in
-            guard let self = self else { return }
+            guard let self else { return }
             self.processAlertAction(alertAction: alertAction, currentAppStoreVersion: currentAppStoreVersion)
 
             let results = UpdateResults(alertAction: alertAction,
-                                  localization: self.presentationManager.localization,
-                                  model: model,
-                                  updateType: updateType)
+                                        localization: self.presentationManager.localization,
+                                        model: model,
+                                        updateType: updateType)
             self.resultsHandler?(.success(results))
         }
     }
@@ -302,7 +326,7 @@ private extension Siren {
         case .appStore:
             launchAppStore()
         case .skip:
-            guard let currentAppStoreVersion = currentAppStoreVersion else { return }
+            guard let currentAppStoreVersion else { return }
             UserDefaults.storedSkippedVersion = currentAppStoreVersion
         default:
             break
@@ -320,17 +344,11 @@ private extension Siren {
             .default
             .addObserver(forName: UIApplication.didBecomeActiveNotification,
                          object: nil,
-                         queue: nil) { [weak self] _ in
-                            guard let self = self else { return }
-                            self.appDidBecomeActiveWorkItem = DispatchWorkItem {
-                                Task {
-                                    await self.performVersionCheck()
-                                }
-                            }
-                            if let appDidBecomeActiveWorkItem = self.appDidBecomeActiveWorkItem {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + self.appDidBecomeActiveWorkItemTimeDelay, execute: appDidBecomeActiveWorkItem)
-                            }
-        }
+                         queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.scheduleForegroundVersionCheck()
+                }
+            }
     }
 
     /// Adds an observer that listens for when the user enters the app switcher
@@ -341,18 +359,20 @@ private extension Siren {
                 .default
                 .addObserver(forName: UIApplication.willResignActiveNotification,
                              object: nil,
-                             queue: nil) { [weak self] _ in
-                                guard let self = self else { return }
-                                self.appDidBecomeActiveWorkItem?.cancel()
-                                self.appDidBecomeActiveWorkItem = nil
-                                // Keep a force-update alert on screen across
-                                // Control Center / Notification Center / incoming
-                                // calls. A full background still tears it down
-                                // via `didEnterBackground` (see below).
-                                if !self.presentationManager.isPresentingForceAlert {
-                                    self.presentationManager.cleanUp()
-                                }
-            }
+                             queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.versionCheckTask?.cancel()
+                        self.versionCheckTask = nil
+                        // Keep a force-update alert on screen across
+                        // Control Center / Notification Center / incoming
+                        // calls. A full background still tears it down
+                        // via `didEnterBackground` (see below).
+                        if !self.presentationManager.isPresentingForceAlert {
+                            self.presentationManager.cleanUp()
+                        }
+                    }
+                }
         }
 
         if applicationDidEnterBackgroundObserver == nil {
@@ -360,10 +380,11 @@ private extension Siren {
                 .default
                 .addObserver(forName: UIApplication.didEnterBackgroundNotification,
                              object: nil,
-                             queue: nil) { [weak self] _ in
-                                guard let self = self else { return }
-                                self.presentationManager.cleanUp()
-            }
+                             queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        self?.presentationManager.cleanUp()
+                    }
+                }
         }
     }
 }
@@ -373,22 +394,11 @@ private extension Siren {
 private extension Siren {
     /// Removes the observer that listens for app launching/relaunching.
     func removeForegroundObservers() {
+        versionCheckTask?.cancel()
+        versionCheckTask = nil
         if let observer = applicationDidBecomeActiveObserver {
             NotificationCenter.default.removeObserver(observer)
         }
         applicationDidBecomeActiveObserver = nil
-    }
-
-    /// Remove the observers that listen to app resignation and app backgrounding.
-    func removeBackgroundObservers() {
-        if let observer = applicationWillResignActiveObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        applicationWillResignActiveObserver = nil
-
-        if let observer = applicationDidEnterBackgroundObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
-        applicationDidEnterBackgroundObserver = nil
     }
 }

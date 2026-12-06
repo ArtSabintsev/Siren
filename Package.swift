@@ -3,21 +3,20 @@ import PackageDescription
 
 let package = Package(
     name: "Siren",
+    defaultLocalization: "en",
     platforms: [.iOS(.v17), .tvOS(.v17)],
     products: [.library(name: "Siren", targets: ["Siren"])],
     targets: [
         .target(
             name: "Siren",
-            path: "Sources",
             resources: [
-                .copy("Siren.bundle"),
+                .process("Resources"),
                 .copy("PrivacyInfo.xcprivacy")
             ]
         ),
         .testTarget(
             name: "SirenTests",
-            dependencies: ["Siren"],
-            path: "Tests/SirenTests"
+            dependencies: ["Siren"]
         )
     ],
     swiftLanguageModes: [.v6]

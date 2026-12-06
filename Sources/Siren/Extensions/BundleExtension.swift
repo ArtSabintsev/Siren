@@ -12,8 +12,6 @@ import Foundation
 extension Bundle {
     /// Constants used in the `Bundle` extension.
     private enum Constants {
-        /// Constant for the `.bundle` file extension.
-        static let bundleExtension = "bundle"
         /// Constant for `CFBundleDisplayName`.
         static let displayName = "CFBundleDisplayName"
         /// Constant for the default US English localization.
@@ -44,10 +42,7 @@ extension Bundle {
     ///   - forcedLanguage: Optional language override that forces Siren to use a specific localization.
     /// - Returns: The localized string for a given key.
     static func localizedString(forKey key: String, andForceLocalization forcedLanguage: Localization.Language?) -> String {
-        guard let bundlePath = sirenBundlePath(),
-              let sirenBundle = Bundle(path: bundlePath) else {
-            return key
-        }
+        let sirenBundle = sirenResourceBundle()
 
         if let forcedLanguage,
            let forcedPath = sirenBundle.path(forResource: forcedLanguage.rawValue, ofType: Constants.projectExtension) {
@@ -78,14 +73,12 @@ extension Bundle {
 }
 
 private extension Bundle {
-    /// The path to Siren's localization `Bundle`.
-    ///
-    /// - Returns: The bundle's path or `nil`.
-    static func sirenBundlePath() -> String? {
+    /// Siren's resource `Bundle`.
+    static func sirenResourceBundle() -> Bundle {
         #if SWIFT_PACKAGE
-        return Bundle.module.path(forResource: "\(Siren.self)", ofType: Constants.bundleExtension)
+        return Bundle.module
         #else
-        return Bundle(for: Siren.self).path(forResource: "\(Siren.self)", ofType: Constants.bundleExtension)
+        return Bundle(for: Siren.self)
         #endif
     }
 

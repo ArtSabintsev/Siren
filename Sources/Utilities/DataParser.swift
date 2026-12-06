@@ -6,10 +6,10 @@
 //  Copyright © 2018 Sabintsev iOS Projects. All rights reserved.
 //
 
-import UIKit
+import Foundation
 
 /// Version parsing functions for Siren.
-struct DataParser {
+enum DataParser {
     /// Checks to see if the App Store version of the app is newer than the installed version.
     ///
     /// - Parameters:
@@ -25,18 +25,28 @@ struct DataParser {
         return compare(split(version: installedVersion), split(version: appStoreVersion)) == .orderedAscending
     }
 
-    /// Validates that the latest version in the App Store is compatible with the device's current version of iOS.
+    /// Validates that the latest version in the App Store is compatible with the device's current OS version.
     ///
     /// - Parameter model: The iTunes Lookup Model.
-    /// - Returns: `true` if the latest version is compatible with the device's current version of iOS. Otherwise, `false`.
+    /// - Returns: `true` if the latest version is compatible with the device's current OS version. Otherwise, `false`.
     static func isUpdateCompatibleWithDeviceOS(for model: APIModel) -> Bool {
+        let osVersion = ProcessInfo.processInfo.operatingSystemVersion
+        let currentOSVersion = "\(osVersion.majorVersion).\(osVersion.minorVersion).\(osVersion.patchVersion)"
+        return isUpdateCompatibleWithDeviceOS(for: model, currentOSVersion: currentOSVersion)
+    }
+
+    /// Validates that the latest version in the App Store is compatible with a given OS version string.
+    ///
+    /// - Parameters:
+    ///   - model: The iTunes Lookup Model.
+    ///   - currentOSVersion: The OS version string to check compatibility against.
+    /// - Returns: `true` if the latest version is compatible with `currentOSVersion`. Otherwise, `false`.
+    static func isUpdateCompatibleWithDeviceOS(for model: APIModel, currentOSVersion: String) -> Bool {
         guard let requiredOSVersion = model.results.first?.minimumOSVersion else {
             return false
         }
 
-        let systemVersion = UIDevice.current.systemVersion
-
-        return compare(split(version: systemVersion), split(version: requiredOSVersion)) != .orderedAscending
+        return compare(split(version: currentOSVersion), split(version: requiredOSVersion)) != .orderedAscending
     }
 
     /// The type of update that is returned from the API in relation to the version of the app that is installed.
@@ -105,14 +115,13 @@ struct DataParser {
         return index < version.count ? version[index] : 0
     }
 
-    /// Splits a version-formatted `String into an `[Int]`.
+    /// Splits a version-formatted `String` into an `[Int]`.
     ///
     /// Converts `"a.b.c.d"` into `[a, b, c, d]`.
     ///
     /// - Parameter version: The version formatted `String`.
-    ///
     /// - Returns: An array of integers representing a version of the app.
     private static func split(version: String) -> [Int] {
-        return version.lazy.split {$0 == "."}.map { String($0) }.map {Int($0) ?? 0}
+        return version.split(separator: ".").map { Int($0) ?? 0 }
     }
 }

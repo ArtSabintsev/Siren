@@ -18,11 +18,4 @@ extension UIAlertController {
         window.makeKeyAndVisible()
         window.rootViewController?.present(self, animated: true, completion: nil)
     }
-
-    /// Hides Siren's `UIAlertController` within a given window.
-    ///
-    /// - Parameter window: The `UIWindow` that references Siren's `UIAlertController`.
-    func hide(window: UIWindow) {
-        window.isHidden = true
-    }
 }

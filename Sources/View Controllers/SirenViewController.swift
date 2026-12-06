@@ -8,13 +8,5 @@
 
 import UIKit
 
-/// `UIViewController` Extension for Siren
-final class SirenViewController: UIViewController {
-    /// This creates a retain cycle.
-    /// This is needed to retain the UIAlertController in iOS 13.0+
-    var retainedWindow: UIWindow?
-
-    deinit {
-        retainedWindow = nil
-    }
-}
+/// `UIViewController` subclass used as the root view controller of Siren's alert window.
+final class SirenViewController: UIViewController {}

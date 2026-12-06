@@ -92,6 +92,30 @@ final class DataParserTests: XCTestCase {
         XCTAssertEqual(DataParser.parseForUpdate(forInstalledVersion: "1.0", andAppStoreVersion: nil), .unknown)
     }
 
+    // MARK: - isUpdateCompatibleWithDeviceOS
+
+    func testDeviceOSCompatibility() {
+        func makeModel(minOS: String) -> APIModel {
+            APIModel(results: [
+                APIModel.Results(
+                    appID: 123,
+                    currentVersionReleaseDate: "2026-01-01T00:00:00Z",
+                    minimumOSVersion: minOS,
+                    releaseNotes: nil,
+                    version: "2.0.0"
+                )
+            ])
+        }
+
+        XCTAssertTrue(DataParser.isUpdateCompatibleWithDeviceOS(for: makeModel(minOS: "17.0"), currentOSVersion: "17.0"))
+        XCTAssertTrue(DataParser.isUpdateCompatibleWithDeviceOS(for: makeModel(minOS: "17.0"), currentOSVersion: "17.0.0"))
+        XCTAssertTrue(DataParser.isUpdateCompatibleWithDeviceOS(for: makeModel(minOS: "17.0.0"), currentOSVersion: "17.0"))
+        XCTAssertTrue(DataParser.isUpdateCompatibleWithDeviceOS(for: makeModel(minOS: "17.0"), currentOSVersion: "18.2.1"))
+        XCTAssertFalse(DataParser.isUpdateCompatibleWithDeviceOS(for: makeModel(minOS: "18.0"), currentOSVersion: "17.6.1"))
+        XCTAssertFalse(DataParser.isUpdateCompatibleWithDeviceOS(for: makeModel(minOS: "17.4.1"), currentOSVersion: "17.4"))
+        XCTAssertFalse(DataParser.isUpdateCompatibleWithDeviceOS(for: APIModel(results: []), currentOSVersion: "18.0"))
+    }
+
     // MARK: - RulesManager
 
     func testLoadRulesForUpdateType() throws {

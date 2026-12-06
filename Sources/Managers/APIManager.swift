@@ -9,9 +9,9 @@
 import Foundation
 
 /// APIManager for Siren
-public struct APIManager {
+public struct APIManager: Sendable {
     /// Constants used in the `APIManager`.
-    private struct Constants {
+    private enum Constants {
         /// Constant for the `bundleId` parameter in the iTunes Lookup API request.
         static let bundleID = "bundleId"
         /// Constant for the `country` parameter in the iTunes Lookup API request.
@@ -24,33 +24,43 @@ public struct APIManager {
         static let tvSoftware = "tvSoftware"
     }
 
-    /// Return results or errors obtained from performing a version check with Siren.
-    typealias CompletionHandler = (Result<APIModel, KnownError>) -> Void
-
-    /// The Bundle ID for the your application. Defaults to "Bundle.main.bundleIdentifier".
+    /// The Bundle ID for your application. Defaults to `Bundle.main.bundleIdentifier`.
     let bundleID: String?
-    
+
     /// The region or country of an App Store in which the app is available.
     let country: AppStoreCountry
-    
+
     /// The language for the localization of App Store responses.
     let language: String?
 
+    /// The `URLSession` used to execute iTunes Lookup API requests.
+    private let session: URLSession
+
     /// Initializes `APIManager` to the region or country of an App Store in which the app is available.
     /// By default, all version check requests are performed against the US App Store and the language of the copy/text is returned in English.
+    ///
     /// - Parameters:
-    ///  - country: The country for the App Store in which the app is available.
-    ///  - language: The locale to use for the App Store notes. The default result the API returns is equivalent to passing "en_us", so passing `nil` is equivalent to passing "en_us".
-    ///  - bundleID: The bundleID for your app. Defaults to `Bundle.main.bundleIdentifier`. Passing `nil` will throw a `missingBundleID` error.
+    ///   - country: The country for the App Store in which the app is available.
+    ///   - language: The locale to use for the App Store notes. The default result the API returns is equivalent to passing "en_us", so passing `nil` is equivalent to passing "en_us".
+    ///   - bundleID: The bundleID for your app. Defaults to `Bundle.main.bundleIdentifier`. Passing `nil` or an empty string will throw a `missingBundleID` error.
     public init(country: AppStoreCountry = .unitedStates, language: String? = nil, bundleID: String? = Bundle.main.bundleIdentifier) {
-      self.country = country
-      self.language = language
-      self.bundleID = bundleID
+        self.init(country: country, language: language, bundleID: bundleID, session: .shared)
+    }
+
+    /// Internal initializer allowing `URLSession` injection for testing.
+    init(country: AppStoreCountry = .unitedStates,
+         language: String? = nil,
+         bundleID: String? = Bundle.main.bundleIdentifier,
+         session: URLSession) {
+        self.country = country
+        self.language = language
+        self.bundleID = bundleID
+        self.session = session
     }
 
     /// The default `APIManager`.
     ///
-    /// The version check is performed against the  US App Store.
+    /// The version check is performed against the US App Store.
     public static let `default` = APIManager()
 }
 
@@ -60,20 +70,20 @@ extension APIManager {
     ///
     /// - Parameter countryCode: The raw country code for the App Store in which the app is available.
     public init(countryCode: String?) {
-      self.init(country: .init(code: countryCode))
+        self.init(country: .init(code: countryCode))
     }
 
     /// Creates and performs a URLRequest against the iTunes Lookup API.
     ///
-    /// - returns APIModel: The decoded JSON as an instance of APIModel.
+    /// - Returns: The decoded JSON as an instance of `APIModel`.
     func performVersionCheckRequest() async throws -> APIModel {
-        guard bundleID != nil else {
+        guard let bundleID, !bundleID.isEmpty else {
             throw KnownError.missingBundleID
         }
 
-        let url = try makeITunesURL()
+        let url = try makeITunesURL(bundleID: bundleID)
         let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         return try processVersionCheckResults(withData: data, response: response)
     }
 
@@ -109,9 +119,10 @@ extension APIManager {
 
     /// Creates the URL that points to the iTunes Lookup API.
     ///
+    /// - Parameter bundleID: The non-empty bundle identifier for the app.
     /// - Returns: The iTunes Lookup API URL.
     /// - Throws: An error if the URL cannot be created.
-    private func makeITunesURL() throws -> URL {
+    func makeITunesURL(bundleID: String) throws -> URL {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "itunes.apple.com"
@@ -128,7 +139,7 @@ extension APIManager {
             let item = URLQueryItem(name: Constants.country, value: countryCode)
             items.append(item)
         }
-        
+
         if let language = language {
             let item = URLQueryItem(name: Constants.language, value: language)
             items.append(item)

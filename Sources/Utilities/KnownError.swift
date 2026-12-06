@@ -8,11 +8,11 @@
 
 import Foundation
 
-/// Enumerates all potentials errors that Siren can handle.
-public enum KnownError: LocalizedError {
+/// Enumerates all potential errors that Siren can handle.
+public enum KnownError: LocalizedError, Sendable {
     /// Error retrieving trackId as the JSON does not contain a 'trackId' key.
     case appStoreAppIDFailure
-    /// Error retrieving App Store data as JSON results were empty. Is your app available in the US? If not, change the `countryCode` variable to fix this error.
+    /// Error retrieving App Store data as JSON results were empty. Is your app available in the US? If not, set `APIManager`'s `country` parameter to fix this error.
     case appStoreDataRetrievalEmptyResults
     /// Error retrieving App Store data as an error was returned.
     case appStoreDataRetrievalFailure(underlyingError: Error?)
@@ -22,7 +22,7 @@ public enum KnownError: LocalizedError {
     case appStoreOSVersionUnsupported
     /// Error retrieving App Store version number as the JSON does not contain a `version` key.
     case appStoreVersionArrayFailure
-    /// The `currentVersionReleaseDate` key is missing in the JSON payload. Please leave an issue on https://github.com/ArtSabintsev/Siren with as many details as possible.
+    /// The `currentVersionReleaseDate` value is missing or could not be parsed in the JSON payload. Please leave an issue on https://github.com/ArtSabintsev/Siren with as many details as possible.
     case currentVersionReleaseDate
     /// One of the iTunes URLs used in Siren is malformed. Please leave an issue on https://github.com/ArtSabintsev/Siren with as many details as possible.
     case malformedURL
@@ -30,7 +30,7 @@ public enum KnownError: LocalizedError {
     case missingBundleID
     /// No new update available.
     case noUpdateAvailable
-    /// Siren will not present an update alert if it performed one too recently. If you would like to present an alert every time Siren is called, please consider setting the `UpdatePromptFrequency.immediately` rule in `RulesManager`
+    /// Siren will not present an update alert if it performed one too recently. If you would like to present an alert every time Siren is called, please consider setting the `UpdatePromptFrequency.immediately` rule in `RulesManager`.
     case recentlyPrompted
     /// The app has been released for X days, but Siren cannot prompt the user until Y (where Y > X) days have passed.
     case releasedTooSoon(daysSinceRelease: Int, releasedForDays: Int)
@@ -46,9 +46,9 @@ public enum KnownError: LocalizedError {
         case .appStoreAppIDFailure:
             return "\(KnownError.sirenError) Error retrieving trackId as the JSON does not contain a `trackId` key."
         case .appStoreDataRetrievalFailure(let error?):
-            return "\(KnownError.sirenError) Error retrieving App Store data as an error was returned\nAlso, the following system level error was returned: \(error)"
+            return "\(KnownError.sirenError) Error retrieving App Store data as an error was returned.\nAlso, the following system level error was returned: \(error)"
         case .appStoreDataRetrievalEmptyResults:
-            return "\(KnownError.sirenError) Error retrieving App Store data as the JSON results were empty. Is your app available in the US? If not, change the `countryCode` variable to fix this error."
+            return "\(KnownError.sirenError) Error retrieving App Store data as the JSON results were empty. Is your app available in the US? If not, set `APIManager`'s `country` parameter to fix this error."
         case .appStoreDataRetrievalFailure(.none):
             return "\(KnownError.sirenError) Error retrieving App Store data as an error was returned."
         case .appStoreJSONParsingFailure(let error):
@@ -58,7 +58,7 @@ public enum KnownError: LocalizedError {
         case .appStoreVersionArrayFailure:
             return "\(KnownError.sirenError) Error retrieving App Store version number as the JSON does not contain a `version` key."
         case .currentVersionReleaseDate:
-            return "\(KnownError.sirenError) The `currentVersionReleaseDate` key is missing in the JSON payload. Please leave an issue on https://github.com/ArtSabintsev/Siren with as many details as possible."
+            return "\(KnownError.sirenError) The `currentVersionReleaseDate` value is missing or invalid in the JSON payload. Please leave an issue on https://github.com/ArtSabintsev/Siren with as many details as possible."
         case .malformedURL:
             return "\(KnownError.sirenError) One of the iTunes URLs used in Siren is malformed. Please leave an issue on https://github.com/ArtSabintsev/Siren with as many details as possible."
         case .missingBundleID:
@@ -66,7 +66,7 @@ public enum KnownError: LocalizedError {
         case .noUpdateAvailable:
             return "\(KnownError.sirenError) No new update available."
         case .recentlyPrompted:
-            return "\(KnownError.sirenError) Siren will not present an update alert if it performed one too recently. If you would like to present an alert every time Siren is called, please consider setting the `\(Rules.UpdatePromptFrequency.self).immediately` rule in `\(RulesManager.self)`"
+            return "\(KnownError.sirenError) Siren will not present an update alert if it performed one too recently. If you would like to present an alert every time Siren is called, please consider setting the `\(Rules.UpdatePromptFrequency.self).immediately` rule in `\(RulesManager.self)`."
         case .releasedTooSoon(let daysSinceRelease, let releasedForDays):
             return "\(KnownError.sirenError) The app has been released for \(daysSinceRelease) days, but Siren cannot prompt the user until \(releasedForDays) days have passed."
         case .skipVersionUpdate(let installedVersion, let appStoreVersion):

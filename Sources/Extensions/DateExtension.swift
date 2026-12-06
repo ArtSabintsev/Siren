@@ -20,18 +20,15 @@ extension Date {
         return components.day ?? 0
     }
 
-    /// The amount of days passed from a specific source date string.
+    /// The amount of days passed from a specific source date string (ISO 8601).
     ///
-    /// - Parameters:
-    ///   - dateString: The source date string.
-    /// - Returns: The amount of days passed since the source date.
+    /// - Parameter dateString: The source date string.
+    /// - Returns: The amount of days passed since the source date, or `nil` if `dateString` cannot be parsed.
     static func days(since dateString: String) -> Int? {
-        let dateformatter = DateFormatter()
-        dateformatter.locale = Locale(identifier: "en_US_POSIX")
-        dateformatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'"
-        dateformatter.timeZone = TimeZone(secondsFromGMT: 0)
+        let date = (try? Date(dateString, strategy: .iso8601))
+            ?? (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(dateString))
 
-        guard let date = dateformatter.date(from: dateString) else {
+        guard let date else {
             return nil
         }
 

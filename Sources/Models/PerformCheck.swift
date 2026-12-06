@@ -12,7 +12,7 @@ import Foundation
 ///
 /// - Note: Alert presentation will still respect the settings that are set
 ///   for `UpdatePromptFrequency` and `showAlertAfterCurrentVersionHasBeenReleasedForDays`
-public enum PerformCheck {
+public enum PerformCheck: Sendable {
     /// Performs a version check only when Siren's `wail` method is called,
     /// as the `UIApplication.didBecomeActiveNotification` is ignored.
     case onDemand

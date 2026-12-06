@@ -9,9 +9,10 @@
 import UIKit
 
 /// PresentationManager for Siren
+@MainActor
 public class PresentationManager {
     /// Return results or errors obtained from performing a version check with Siren.
-    typealias CompletionHandler = (AlertAction, String?) -> Void
+    typealias CompletionHandler = @MainActor @Sendable (AlertAction, String?) -> Void
 
     /// The localization data structure that will be used to construct localized strings for the update alert.
     let localization: Localization
@@ -55,21 +56,21 @@ public class PresentationManager {
     /// `PresentationManager`'s public initializer.
     ///
     /// - Parameters:
-    ///     - tintColor: The alert's tintColor. Settings this to `nil` defaults to the system default color.
+    ///     - tintColor: The alert's tintColor. Setting this to `nil` defaults to the system default color.
     ///     - appName: The name of the app (overrides the default/bundled name).
     ///     - alertTitle: The title field of the `UIAlertController`.
     ///     - alertMessage: The `message` field of the `UIAlertController`.
+    ///     - updateButtonTitle: The `title` field of the Update Button `UIAlertAction`.
     ///     - nextTimeButtonTitle: The `title` field of the Next Time Button `UIAlertAction`.
     ///     - skipButtonTitle: The `title` field of the Skip Button `UIAlertAction`.
-    ///     - updateButtonTitle: The `title` field of the Update Button `UIAlertAction`.
-    ///     - forceLanguage: The language the alert to which the alert should be set. If `nil`, it falls back to the device's preferred locale.
+    ///     - forceLanguage: The language to which the alert should be set. If `nil`, it falls back to the device's preferred locale.
     public init(alertTintColor tintColor: UIColor? = nil,
                 appName: String? = nil,
-                alertTitle: String  = AlertConstants.alertTitle,
-                alertMessage: String  = AlertConstants.alertMessage,
-                updateButtonTitle: String  = AlertConstants.updateButtonTitle,
-                nextTimeButtonTitle: String  = AlertConstants.nextTimeButtonTitle,
-                skipButtonTitle: String  = AlertConstants.skipButtonTitle,
+                alertTitle: String = AlertConstants.alertTitle,
+                alertMessage: String = AlertConstants.alertMessage,
+                updateButtonTitle: String = AlertConstants.updateButtonTitle,
+                nextTimeButtonTitle: String = AlertConstants.nextTimeButtonTitle,
+                skipButtonTitle: String = AlertConstants.skipButtonTitle,
                 forceLanguageLocalization forceLanguage: Localization.Language? = nil) {
         self.alertTitle = alertTitle
         self.alertMessage = alertMessage
@@ -98,7 +99,7 @@ extension PresentationManager {
     /// - Parameters:
     ///   - rules: The rules that are used to define the type of alert that should be presented.
     ///   - currentAppStoreVersion: The current version of the app in the App Store.
-    ///   - handler: The completion handler that returns the an `AlertAction` depending on the type of action the end-user took.
+    ///   - handler: The completion handler that returns an `AlertAction` depending on the type of action the end-user took.
     func presentAlert(withRules rules: Rules,
                       forCurrentAppStoreVersion currentAppStoreVersion: String,
                       completion handler: CompletionHandler?) {
@@ -117,34 +118,38 @@ extension PresentationManager {
             return
         }
 
-        // Alert Title
-        let alertTitle: String
-        if self.alertTitle == AlertConstants.alertTitle {
-            alertTitle = localization.alertTitle()
-        } else {
-            alertTitle = self.alertTitle
-        }
-
-        // Alert Message
-        let alertMessage: String
-        if self.alertMessage == AlertConstants.alertMessage {
-            alertMessage = localization.alertMessage(forCurrentAppStoreVersion: currentAppStoreVersion)
-        } else {
-            alertMessage = self.alertMessage
-        }
-
         // The window is created per presentation so that it is always
         // attached to the currently foregrounded scene.
         guard let window = updaterWindow ?? createWindow() else { return }
         updaterWindow = window
         currentAlertType = rules.alertType
 
-        let alertController = UIAlertController(title: alertTitle,
-                                                message: alertMessage,
-                                                preferredStyle: .alert)
+        let alertController = makeAlertController(forRules: rules,
+                                                  currentAppStoreVersion: currentAppStoreVersion,
+                                                  completion: handler)
         self.alertController = alertController
 
-        if let tintColor = tintColor {
+        // The presentation date is only recorded once the alert is actually shown,
+        // so that a failed presentation does not suppress the next opportunity.
+        UserDefaults.alertPresentationDate = Date()
+        alertController.show(window: window)
+    }
+
+    /// Builds and configures the `UIAlertController` for the given update rules.
+    private func makeAlertController(forRules rules: Rules,
+                                     currentAppStoreVersion: String,
+                                     completion handler: CompletionHandler?) -> UIAlertController {
+        let resolvedTitle = alertTitle == AlertConstants.alertTitle
+            ? localization.alertTitle()
+            : alertTitle
+        let resolvedMessage = alertMessage == AlertConstants.alertMessage
+            ? localization.alertMessage(forCurrentAppStoreVersion: currentAppStoreVersion)
+            : alertMessage
+
+        let alertController = UIAlertController(title: resolvedTitle,
+                                                message: resolvedMessage,
+                                                preferredStyle: .alert)
+        if let tintColor {
             alertController.view.tintColor = tintColor
         }
 
@@ -162,27 +167,21 @@ extension PresentationManager {
             break
         }
 
-        // The presentation date is only recorded once the alert is actually shown,
-        // so that a failed presentation does not suppress the next opportunity.
-        UserDefaults.alertPresentationDate = Date()
-        alertController.show(window: window)
+        return alertController
     }
 
     /// Dismisses the update alert and releases the `alertController` and `updaterWindow`.
-    ///
-    /// The window and its root `SirenViewController` retain each other while presented
-    /// (`retainedWindow` ↔ `rootViewController`). That cycle is broken here so the
-    /// pair can deallocate; leaving it intact leaks one hidden `UIWindow` per presentation.
     func cleanUp() {
-        if let updaterWindow = updaterWindow {
-            alertController?.hide(window: updaterWindow)
+        if let alertController,
+           !alertController.isBeingDismissed,
+           alertController.presentingViewController != nil {
+            alertController.dismiss(animated: false, completion: nil)
+        }
+        if let updaterWindow {
+            updaterWindow.isHidden = true
             updaterWindow.resignKey()
-            if let viewController = updaterWindow.rootViewController as? SirenViewController {
-                viewController.retainedWindow = nil
-            }
             updaterWindow.rootViewController = nil
         }
-        alertController?.dismiss(animated: true, completion: nil)
         alertController = nil
         updaterWindow = nil
         currentAlertType = nil
@@ -195,8 +194,7 @@ private extension PresentationManager {
 
     /// The `UIAlertAction` that is executed when the `Update` option is selected.
     ///
-    /// - Parameters:
-    ///   - handler: The completion handler that returns the `.update` option.
+    /// - Parameter handler: The completion handler that returns the `.appStore` option.
     /// - Returns: The `Update` alert action.
     func updateAlertAction(completion handler: CompletionHandler?) -> UIAlertAction {
         let title: String
@@ -206,19 +204,15 @@ private extension PresentationManager {
             title = updateButtonTitle
         }
 
-        let action = UIAlertAction(title: title, style: .default) { _ in
-            self.cleanUp()
+        return UIAlertAction(title: title, style: .default) { [weak self] _ in
+            self?.cleanUp()
             handler?(.appStore, nil)
-            return
         }
-
-        return action
     }
 
     /// The `UIAlertAction` that is executed when the `Next time` option is selected.
     ///
-    /// - Parameters:
-    ///   - handler: The completion handler that returns the `.nextTime` option.
+    /// - Parameter handler: The completion handler that returns the `.nextTime` option.
     /// - Returns: The `Next time` alert action.
     func nextTimeAlertAction(completion handler: CompletionHandler?) -> UIAlertAction {
         let title: String
@@ -228,13 +222,10 @@ private extension PresentationManager {
             title = nextTimeButtonTitle
         }
 
-        let action = UIAlertAction(title: title, style: .default) { _ in
-            self.cleanUp()
+        return UIAlertAction(title: title, style: .default) { [weak self] _ in
+            self?.cleanUp()
             handler?(.nextTime, nil)
-            return
         }
-
-        return action
     }
 
     /// The `UIAlertAction` that is executed when the `Skip this version` option is selected.
@@ -251,38 +242,33 @@ private extension PresentationManager {
             title = skipButtonTitle
         }
 
-        let action = UIAlertAction(title: title, style: .default) { _ in
-            self.cleanUp()
+        return UIAlertAction(title: title, style: .default) { [weak self] _ in
+            self?.cleanUp()
             handler?(.skip, currentAppStoreVersion)
-            return
         }
-
-        return action
     }
 }
 
 // MARK: - Helpers
 
 private extension PresentationManager {
-    private func createWindow() -> UIWindow? {
+    func createWindow() -> UIWindow? {
         guard let windowScene = getFirstForegroundScene() else { return nil }
 
         let window = UIWindow(windowScene: windowScene)
         window.windowLevel = UIWindow.Level.alert + 1
-
-        let viewController = SirenViewController()
-        viewController.retainedWindow = window
-        window.rootViewController = viewController
+        window.rootViewController = SirenViewController()
 
         return window
     }
 
-    private func getFirstForegroundScene() -> UIWindowScene? {
-        // Filter to window scenes first. `connectedScenes` is an unordered Set that
-        // can include CarPlay / external scenes; matching by activation state and
-        // *then* casting drops a valid `UIWindowScene` when a non-window scene
-        // happens to come first.
-        let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    func getFirstForegroundScene() -> UIWindowScene? {
+        // Filter to primary application window scenes first. `connectedScenes` is an
+        // unordered Set that can include CarPlay or external display scenes; matching
+        // by activation state alone can pick a non-application scene.
+        let windowScenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .filter { $0.session.role == .windowApplication }
         if let windowActiveScene = windowScenes.first(where: { $0.activationState == .foregroundActive }) {
             return windowActiveScene
         } else if let windowInactiveScene = windowScenes.first(where: { $0.activationState == .foregroundInactive }) {

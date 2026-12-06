@@ -9,12 +9,12 @@
 import Foundation
 
 /// Localization information and strings for Siren.
-public struct Localization {
+public struct Localization: Sendable {
     /// Determines the available languages in which the update message and alert button titles should appear.
     ///
     /// By default, the operating system's default language setting is used. However, you can force a specific language
-    /// by setting the forceLanguageLocalization property before calling checkVersion()
-    public enum Language: String {
+    /// by setting `PresentationManager`'s `forceLanguageLocalization` parameter before calling `wail()`.
+    public enum Language: String, CaseIterable, Sendable {
         /// Arabic Language Localization
         case arabic = "ar"
         /// Armenian Language Localization
@@ -23,7 +23,7 @@ public struct Localization {
         case basque = "eu"
         /// Simplified Chinese Language Localization
         case chineseSimplified = "zh-Hans"
-        /// Traditional Chinese Localization Localization
+        /// Traditional Chinese Language Localization
         case chineseTraditional = "zh-Hant"
         /// Croatian Language Localization
         case croatian = "hr"
@@ -103,28 +103,25 @@ public struct Localization {
         case vietnamese = "vi"
     }
 
-    /// The name of the app as defined by the `Info.plist`.
-    private var appName: String = Bundle.bestMatchingAppName()
+    /// The name of the app as defined by the `Info.plist` or overridden via `init`.
+    private let appName: String
 
     /// Overrides the default localization of a user's device when presenting the update message and button titles in the alert.
     ///
-    /// See the Siren.Localization.Language enum for more details.
+    /// See the `Localization.Language` enum for more details.
     private let forceLanguage: Language?
 
-    /// Initializes
+    /// Initializes `Localization` with an optional app name override and forced language.
     ///
     /// - Parameters:
-    ///   - appName: Overrides the default name of the app. This is optional and defaults to the app that is defined in the `Info.plist`.
-    ///   - forceLanguage: The language the alert to which the alert should be set. If `nil`, it falls back to the device's preferred locale.
+    ///   - appName: Overrides the default name of the app. This is optional and defaults to the app name defined in `Info.plist`.
+    ///   - forceLanguage: The language to which the alert should be set. If `nil`, it falls back to the device's preferred locale.
     init(appName: String?, andForceLanguageLocalization forceLanguage: Language?) {
-        if let appName = appName {
-            self.appName = appName
-        }
-
+        self.appName = appName ?? Bundle.bestMatchingAppName()
         self.forceLanguage = forceLanguage
     }
 
-    /// The localized string for the `UIAlertController`'s message field.  .
+    /// The localized string for the `UIAlertController`'s message field.
     ///
     /// - Returns: A localized string for the update message.
     public func alertMessage(forCurrentAppStoreVersion currentAppStoreVersion: String) -> String {
@@ -134,7 +131,7 @@ public struct Localization {
         return String(format: message, appName, currentAppStoreVersion)
     }
 
-    /// The localized string for the `UIAlertController`'s title field.  .
+    /// The localized string for the `UIAlertController`'s title field.
     ///
     /// - Returns: A localized string for the phrase "Update Available".
     public func alertTitle() -> String {

@@ -2,7 +2,7 @@
 
 ### Notify users when a new version of your app is available and prompt them to upgrade.
 
-[![CI](https://github.com/ArtSabintsev/Siren/actions/workflows/ci.yml/badge.svg)](https://github.com/ArtSabintsev/Siren/actions/workflows/ci.yml) ![Swift Support](https://img.shields.io/badge/Swift-5.9-orange.svg) [![SwiftPM Compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen.svg)](https://swift.org/package-manager/)
+[![CI](https://github.com/ArtSabintsev/Siren/actions/workflows/ci.yml/badge.svg)](https://github.com/ArtSabintsev/Siren/actions/workflows/ci.yml) ![Swift Support](https://img.shields.io/badge/Swift-6.0-orange.svg) [![SwiftPM Compatible](https://img.shields.io/badge/SwiftPM-compatible-brightgreen.svg)](https://swift.org/package-manager/)
 
 ---
 
@@ -87,7 +87,8 @@ Siren is built to work with the [**Semantic Versioning**](https://semver.org/) s
 
 | Swift Version |  Branch Name  | Will Continue to Receive Updates?
 | ------------- | ------------- |  -------------
-| 5.9+ | master | **Yes**
+| 6.0+ | master | **Yes**
+| 5.9 | 7.0.3 (tag) | No
 | 5.1-5.4 | swift5.4 | No
 | 5.0 | swift5.0 | No
 | 4.2 | swift4.2 | No
@@ -98,7 +99,7 @@ Siren is built to work with the [**Semantic Versioning**](https://semver.org/) s
 
 ### Swift Package Manager
 ```swift
-.package(url: "https://github.com/ArtSabintsev/Siren.git", from: "7.0.0")
+.package(url: "https://github.com/ArtSabintsev/Siren.git", from: "8.0.0")
 ```
 
 ## Implementation Examples
@@ -142,7 +143,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
 Siren also has plenty of customization options. All examples can be found in the Example Project's [**AppDelegate**](https://github.com/ArtSabintsev/Siren/blob/master/Example/Example/AppDelegate.swift) file. Uncomment the example you'd like to test.
 
-Open `Example/Example.xcodeproj` (or `Example/Example.xcworkspace`). The sample app links the local Siren Swift package — no CocoaPods, no `pod install`.
+Open `Example/Example.xcodeproj`. The sample app links the local Siren Swift package — no CocoaPods, no `pod install`.
 
 ---
 
@@ -153,7 +154,7 @@ Siren is localized for the following languages:
 
 Arabic, Armenian, Basque, Chinese (Simplified and Traditional), Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hebrew, Hungarian, Indonesian, Italian, Japanese, Korean, Latvian, Lithuanian, Malay, Norwegian (Bokmål), Persian (Afghanistan, Iran, Persian), Polish, Portuguese (Brazil and Portugal), Romanian, Russian, Serbian (Cyrillic and Latin), Slovenian, Spanish, Swedish, Thai, Turkish, Ukrainian, Urdu, Vietnamese
 
-If your user's device is set to one of the supported locales, an update message will appear in that language. If a locale is not supported, than the message will appear in English.
+If your user's device is set to one of the supported locales, an update message will appear in that language. If a locale is not supported, then the message will appear in English.
 
 You may want the update dialog to *always* appear in a certain language, ignoring the user's device-specific setting. You can enable it like so:
 
@@ -163,7 +164,7 @@ Siren.shared.presentationManager = PresentationManager(forceLanguageLocalization
 ```
 
 ## Device Compatibility
-If an app update is available, Siren checks to make sure that the version of iOS on the user's device is compatible with the one that is required by the app update. For example, if a user has iOS 11 installed on their device, but the app update requires iOS 12, an alert will not be shown. This takes care of the *false positive* case regarding app updating.
+If an app update is available, Siren checks to make sure that the version of iOS on the user's device is compatible with the one that is required by the app update. For example, if a user has iOS 17 installed on their device, but the app update requires iOS 18, an alert will not be shown. This takes care of the *false positive* case regarding app updating.
 
 ---
 
@@ -198,9 +199,9 @@ In 2017, Apple announced the [ability to rollout app updates gradually (a.k.a. P
 ## Special Thanks
 A massive shout-out and thank you goes to the following folks: 
 
-- [Aaron Brager](https://twitter.com/@getaaron) for motivating me and assisting me in building the initial proof-of-concept of Siren (based on [Harpy](https:github.com/ArtSabintsev/Harpy)) back in 2015. Without him, Siren may never have been built. 
-- All of [Harpy's Contributors](https://github.com/ArtSabintsev/Harpy/graphs/contributors) for helping building the feature set from 2012-2015 that was used as the basis for the first version of Siren.
+- [Aaron Brager](https://twitter.com/@getaaron) for motivating me and assisting me in building the initial proof-of-concept of Siren (based on [Harpy](https://github.com/ArtSabintsev/Harpy)) back in 2015. Without him, Siren may never have been built.
+- All of [Harpy's Contributors](https://github.com/ArtSabintsev/Harpy/graphs/contributors) for helping build the feature set from 2012-2015 that was used as the basis for the first version of Siren.
 - All of [Siren's Contributors](https://github.com/ArtSabintsev/Siren/graphs/contributors) for helping make Siren as powerful and bug-free as it currently is today.
 
 ## Creator
-[Arthur Ariel Sabintsev](http://www.sabintsev.com/)
+[Arthur Ariel Sabintsev](https://www.sabintsev.com/)

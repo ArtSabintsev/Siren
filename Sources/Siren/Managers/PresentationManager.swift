@@ -278,3 +278,6 @@ private extension PresentationManager {
         }
     }
 }
+
+/// `UIViewController` subclass used as the root view controller of Siren's alert window.
+private final class SirenViewController: UIViewController {}
